@@ -1,0 +1,12 @@
+langchain
+langchain-core
+langchain-community
+pypdf
+pymupdf
+sentence-transformers
+faiss-cpu
+chromadb
+scikit-learn
+langchain-google-genai
+python-dotenv
+langchain-text-splitters

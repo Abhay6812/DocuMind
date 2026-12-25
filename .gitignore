@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+.wrangler/
+data/*.pdf
+data/vector_store/
+__pycache__/
+*.py[cod]
+notebook/*.ipynb
+notebook/.ipynb_checkpoints/
