@@ -71,6 +71,9 @@
                                       Structured browser rendering
 ```
 
+[![Architecture diagram of abhay6812/documind](https://gitdiagram.com/abhay6812/documind/diagram.png)](https://gitdiagram.com/abhay6812/documind?utm_source=readme&utm_medium=picture)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/abhay6812/documind?utm_source=readme&utm_medium=badge)
+
 ### Sample research sources
 
 The deployed demo is indexed with the following papers. The PDFs are not committed to this
