@@ -88,6 +88,7 @@ async function handleIngest(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleAsk(request: Request, env: Env): Promise<Response> {
+  const requestStartedAt = performance.now();
   const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
   let rateLimitResult: Awaited<ReturnType<RateLimit["limit"]>>;
   try {
@@ -125,22 +126,33 @@ async function handleAsk(request: Request, env: Env): Promise<Response> {
   const source = typeof body.source === "string" && body.source.trim()
     ? body.source.trim()
     : undefined;
+  const retrievalTimings = { embeddingMs: 0, vectorSearchMs: 0, rerankMs: 0 };
 
   try {
-    const matches = await retrieveChunks(env, question, { topK, mode, source });
+    const matches = await retrieveChunks(env, question, { topK, mode, source }, retrievalTimings);
+    const timingsMs = {
+      ...retrievalTimings,
+      llmMs: 0,
+      totalMs: 0,
+    };
     if (matches.length === 0) {
+      timingsMs.totalMs = performance.now() - requestStartedAt;
       return jsonResponse({
         answer: "I could not find relevant information in the indexed PDFs.",
         sources: [],
         retrievalMode: mode,
         deviceId: maskIpAddress(clientIp),
+        timingsMs,
       });
     }
 
     const context = matches
       .map((match) => `[${match.source}, page ${match.page}]\n${match.text}`)
       .join("\n\n---\n\n");
+    const llmStartedAt = performance.now();
     const answer = await generateAnswer(env.GEMINI_API_KEY, question, context);
+    timingsMs.llmMs = performance.now() - llmStartedAt;
+    timingsMs.totalMs = performance.now() - requestStartedAt;
 
     return jsonResponse({
       answer,
@@ -151,6 +163,7 @@ async function handleAsk(request: Request, env: Env): Promise<Response> {
       })),
       retrievalMode: mode,
       deviceId: maskIpAddress(clientIp),
+      timingsMs,
     });
   } catch (error) {
     console.error("RAG request failed:", error instanceof Error ? error.message : "Unknown error");

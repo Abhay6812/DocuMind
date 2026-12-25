@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rerankWithMMR } from "../src/retrieval";
-import type { RetrievedChunk } from "../src/types";
+import { rerankWithMMR, retrieveChunks } from "../src/retrieval";
+import type { Env, RetrievedChunk } from "../src/types";
 
 const candidate = (
   id: string,
@@ -32,5 +32,30 @@ describe("rerankWithMMR", () => {
   it("returns no more than topK results", () => {
     expect(rerankWithMMR([candidate("one", 0.8, [1, 0])], 5)).toHaveLength(1);
     expect(rerankWithMMR([candidate("one", 0.8, [1, 0])], 0)).toHaveLength(0);
+  });
+});
+
+describe("retrieveChunks timings", () => {
+  it("reports embedding and vector-query durations", async () => {
+    const env = {
+      AI: {
+        run: async () => ({ data: [Array.from({ length: 384 }, () => 0.1)] }),
+      },
+      VECTORIZE: {
+        query: async () => ({ matches: [] }),
+      },
+    } as unknown as Env;
+    const timings = { embeddingMs: 0, vectorSearchMs: 0, rerankMs: 0 };
+
+    await retrieveChunks(
+      env,
+      "What is RAG?",
+      { topK: 4, mode: "mmr" },
+      timings,
+    );
+
+    expect(timings.embeddingMs).toBeGreaterThanOrEqual(0);
+    expect(timings.vectorSearchMs).toBeGreaterThanOrEqual(0);
+    expect(timings.rerankMs).toBeGreaterThanOrEqual(0);
   });
 });

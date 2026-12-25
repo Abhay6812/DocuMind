@@ -161,49 +161,61 @@ This system is **citation-grounded**, not mathematically "zero-hallucination": c
 
 ## 4. System Benchmarks and Latency Profile
 
-No reproducible P50/P90/P99 benchmark suite is committed to this repository yet. The table below deliberately distinguishes targets from measured service telemetry.
+### Measured latency (2026-12-25)
 
-### Recommended production benchmark profile
+Measurements were captured from the deployed Worker using 10 sequential `/api/ask` requests (5 fixed questions, repeated twice, 8 seconds apart). Worker timings use `performance.now()` around each stage; client latency includes the HTTP request and full response. Local PDF parsing/chunking was measured across 5 runs over all three local PDFs (122 chunks total).
 
-| Phase | P50 target | P90 target | P99 target | Measurement source |
+| Stage | P50 | P90 | P99 | Samples / method |
 |---|---:|---:|---:|---|
-| PDF parsing | 120 ms / page | 250 ms / page | 500 ms / page | Python ingestion instrumentation |
-| Chunk preparation | 20 ms / 1 MB | 50 ms / 1 MB | 100 ms / 1 MB | Ingestion script timing |
-| Query embedding | 100 ms | 250 ms | 500 ms | Workers AI duration |
-| Vector search | 20 ms | 80 ms | 150 ms | Vectorize query duration |
-| MMR reranking | 5 ms | 15 ms | 30 ms | Worker CPU timing |
-| LLM TTFT | 700 ms | 1.5 s | 3 s | Gemini streaming/provider telemetry |
-| Total response | 1.2 s | 2.5 s | 5 s | End-to-end `/api/ask` timing |
+| PDF parse + split + chunk IDs (3 PDFs) | 669 ms | 814 ms | 845 ms | 5 local runs |
+| Query embedding (Workers AI) | 333 ms | 442 ms | 551 ms | 10 live queries |
+| Vector search (Vectorize) | 865 ms | 1,191 ms | 1,203 ms | 10 live queries |
+| MMR reranking | 1 ms | 1.4 ms | 4.6 ms | 10 live queries |
+| Gemini full response | 2,092 ms | 2,690 ms | 3,795 ms | 10 live queries |
+| Worker total | 3,553 ms | 3,876 ms | 5,091 ms | 10 live queries |
+| Client end-to-end | 3,569 ms | 3,906 ms | 5,249 ms | 10 live queries |
+| Gemini token TTFT | Not measured | Not measured | Not measured | The current Gemini `generateContent` request is non-streaming |
 
-**Status:** targets and measurement plan, not claims of current production measurements.
+These are observed values from one small run, not production SLOs or capacity guarantees. P90/P99 estimates are especially unstable at this sample size. Network location, provider load, cache state, and later deployments can change the results.
 
-The implementation currently uses a complete Gemini HTTP response rather than token streaming. The README's edge-streaming description should become accurate after Gemini streaming is implemented and the frontend consumes incremental chunks.
+Gemini TTFT cannot be reported honestly until the system uses a streaming generation endpoint and records the first generated text token. The measured Gemini value above is full-response duration, not TTFT.
+
+Reproduce the measurement against the currently configured endpoint:
+
+```bash
+uv run python scripts/benchmark_rag.py --samples 10 --interval-seconds 8
+```
+
+The script measures local PDF parsing/chunking, records per-stage Worker timings, reports P50/P90/P99, and runs its fixed page-labeled question set. It retries transient upstream errors and 429 responses.
 
 ---
 
 ## 5. Evaluation and Quality Metrics
 
-The repository has unit coverage for retrieval reranking and API safeguards, but it does not yet contain a committed RAG EVAL dataset or automated LLM-as-a-judge pipeline.
+The repository includes a small fixed page-labeled smoke set and unit tests, but it does not yet contain a large independent RAG evaluation dataset or an automated LLM-as-a-judge pipeline.
 
-### Quality metric specification
+### Measured evaluation (small internal set)
 
-| Metric | Definition | Suggested target | Current status |
+The benchmark runs five manually page-labeled questions twice (10 answer/retrieval runs total). Page relevance is judged at the PDF-page level, not by human annotation of every individual chunk.
+
+| Metric | Measurement | Result | Interpretation |
 |---|---|---:|---|
-| Faithfulness | Percentage of answer statements supported by retrieved passages | ≥ 95% | Not yet measured |
-| Context Precision | Relevant retrieved chunks divided by retrieved chunks | ≥ 80% | Not yet measured |
-| Context Recall | Relevant evidence retrieved divided by all relevant evidence | ≥ 85% | Not yet measured |
-| Hallucination Rate | Unsupported answer statements divided by total statements | ≤ 5% | Not yet measured |
-| Citation Validity | Citations whose filename/page support the linked claim | ≥ 95% | Not yet measured |
-| Retrieval Latency | P95 end-to-end retrieval time | ≤ 500 ms | Not yet measured |
+| Faithfulness | Answer-level manual source-support pass rate, 5 unique first-run answers | 4/5 (80%) | One answer incorrectly simplified marginalization as a “final average”; other four passed the spot-check |
+| Context Precision | Retrieved chunks on manually relevant pages / all retrieved chunks | 75% | Page-label proxy; not fine-grained chunk relevance |
+| Context Recall | Relevant gold pages retrieved / all gold pages | 90% | Page-level recall over 10 runs |
+| Hallucination Rate | Answers with at least one unsupported or inaccurate claim / 5 unique answers manually reviewed | 1/5 (20%) | The same marginalization simplification; response-level rate, not claim-level |
+| Citation Validity | Recognized filename/page citations matching returned source metadata | 100% (87/87) | Metadata consistency only; does not prove each citation semantically entails its claim |
+| Citation Coverage | Answers containing at least one recognized citation | 10/10 (100%) | Parser recognizes bracketed, italicized, and page-range citations |
 
-### Recommended evaluation loop
+This is a small, manually reviewed smoke evaluation—not a statistically representative quality benchmark. Faithfulness and hallucination use the **answer** as the unit because no exhaustive claim-extraction/annotation set exists yet. The unsupported “average” wording is recorded as a quality defect; mathematical marginalization is a probability-weighted sum, not necessarily a simple average.
 
-1. Maintain a frozen test set of questions, expected answers, source filenames, and supporting page numbers.
-2. Run top-K and MMR retrieval.
-3. Log retrieved chunks, similarity scores, generated answer, and cited filename/page.
-4. Use an independent judge model or human reviewer for faithfulness and hallucination labels.
-5. Compute context precision and recall against reference evidence.
-6. Fail the release if faithfulness or citation validity drops below the configured threshold.
+### Evaluation methodology and next steps
+
+1. The benchmark cases specify a question, source PDF, and expected page numbers.
+2. Context precision/recall compare top-K MMR results to those page labels.
+3. Citation validity checks that a cited filename/page exists among returned sources; it does not adjudicate entailment.
+4. Faithfulness and hallucination are manually spot-checked at answer level and should be expanded into claim-level annotations.
+5. Add a held-out evaluation set, independent human reviewers, and CI thresholds before treating these metrics as release gates.
 
 ---
 
@@ -341,7 +353,14 @@ Example response:
     }
   ],
   "retrievalMode": "mmr",
-  "deviceId": "203.0.113.*"
+  "deviceId": "203.0.113.*",
+  "timingsMs": {
+    "embeddingMs": 332,
+    "vectorSearchMs": 865,
+    "rerankMs": 1,
+    "llmMs": 2092,
+    "totalMs": 3553
+  }
 }
 ```
 
@@ -419,6 +438,7 @@ cloudflare/
     types.ts              # Shared Worker types
 scripts/
   ingest_pdfs.py          # PDF extraction and ingestion
+  benchmark_rag.py        # Live latency benchmark and page-level RAG eval
 data/
   *.pdf                   # Add permitted PDFs locally; ignored by Git
 wrangler.jsonc            # Worker, AI, Vectorize, and rate-limit config

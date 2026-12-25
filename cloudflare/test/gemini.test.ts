@@ -23,6 +23,7 @@ describe("generateAnswer", () => {
     const body = JSON.parse(String(request.body));
     expect(body.systemInstruction.parts[0].text).toContain("children and adult beginners");
     expect(body.systemInstruction.parts[0].text).toContain("short bullet points");
+    expect(body.systemInstruction.parts[0].text).toContain("unsupported claims about speed");
   });
 
   it("includes the provider error detail when Gemini rejects a request", async () => {

@@ -3,6 +3,12 @@ import type { Env, RetrievalMode, RetrievedChunk } from "./types";
 
 interface Candidate extends RetrievedChunk {}
 
+export interface RetrievalTimings {
+  embeddingMs: number;
+  vectorSearchMs: number;
+  rerankMs: number;
+}
+
 function cosineSimilarity(left: number[], right: number[]): number {
   if (left.length !== right.length || left.length === 0) {
     return 0;
@@ -58,15 +64,24 @@ export async function retrieveChunks(
   env: Env,
   question: string,
   options: { topK: number; mode: RetrievalMode; source?: string },
+  timings?: RetrievalTimings,
 ): Promise<RetrievedChunk[]> {
+  const embeddingStartedAt = performance.now();
   const [queryVector] = await embedTexts(env, [question]);
+  if (timings) {
+    timings.embeddingMs = performance.now() - embeddingStartedAt;
+  }
   const candidateCount = options.mode === "mmr" ? Math.min(options.topK * 4, 50) : options.topK;
+  const vectorSearchStartedAt = performance.now();
   const result = await env.VECTORIZE.query(queryVector, {
     topK: candidateCount,
     returnValues: true,
     returnMetadata: "all",
     ...(options.source ? { filter: { source: options.source } } : {}),
   });
+  if (timings) {
+    timings.vectorSearchMs = performance.now() - vectorSearchStartedAt;
+  }
 
   const candidates: Candidate[] = result.matches.map((match) => {
     const metadata = match.metadata ?? {};
@@ -81,7 +96,15 @@ export async function retrieveChunks(
   });
 
   if (options.mode === "mmr") {
-    return rerankWithMMR(candidates, options.topK);
+    const rerankStartedAt = performance.now();
+    const reranked = rerankWithMMR(candidates, options.topK);
+    if (timings) {
+      timings.rerankMs = performance.now() - rerankStartedAt;
+    }
+    return reranked;
+  }
+  if (timings) {
+    timings.rerankMs = 0;
   }
   return candidates.slice(0, options.topK);
 }

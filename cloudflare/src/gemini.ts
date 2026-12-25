@@ -32,7 +32,8 @@ export async function generateAnswer(
               "sentences, plain language, concrete examples, and an encouraging tone. Structure the answer " +
               "with a short summary, clear headings, short bullet points, bold key terms, and a simple takeaway. " +
               "Define unfamiliar terms in simple words. Avoid jargon unless it is explained immediately. " +
-              "Use Markdown headings, bullets, and a table only when a table makes comparison easier.",
+              "Use Markdown headings, bullets, and a table only when a table makes comparison easier. " +
+              "Do not add unsupported claims about speed, certainty, or effects beyond what the excerpts state.",
           },
         ],
       },
