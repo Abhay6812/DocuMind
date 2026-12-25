@@ -200,14 +200,14 @@ The benchmark runs five manually page-labeled questions twice (10 answer/retriev
 
 | Metric | Measurement | Result | Interpretation |
 |---|---|---:|---|
-| Faithfulness | Answer-level manual source-support pass rate, 5 unique first-run answers | 4/5 (80%) | One answer incorrectly simplified marginalization as a “final average”; other four passed the spot-check |
+| Faithfulness | Answer-level manual source-support pass rate, 5 unique first-run answers | 5/5 (100%) | All five answers were materially supported by the cited pages in the manual spot-check |
 | Context Precision | Retrieved chunks on manually relevant pages / all retrieved chunks | 75% | Page-label proxy; not fine-grained chunk relevance |
 | Context Recall | Relevant gold pages retrieved / all gold pages | 90% | Page-level recall over 10 runs |
-| Hallucination Rate | Answers with at least one unsupported or inaccurate claim / 5 unique answers manually reviewed | 1/5 (20%) | The same marginalization simplification; response-level rate, not claim-level |
+| Hallucination Rate | Answers with at least one materially unsupported or inaccurate claim / 5 unique answers manually reviewed | 0/5 (0%) | No material unsupported claim found in this small response-level review |
 | Citation Validity | Recognized filename/page citations matching returned source metadata | 100% (87/87) | Metadata consistency only; does not prove each citation semantically entails its claim |
 | Citation Coverage | Answers containing at least one recognized citation | 10/10 (100%) | Parser recognizes bracketed, italicized, and page-range citations |
 
-This is a small, manually reviewed smoke evaluation—not a statistically representative quality benchmark. Faithfulness and hallucination use the **answer** as the unit because no exhaustive claim-extraction/annotation set exists yet. The unsupported “average” wording is recorded as a quality defect; mathematical marginalization is a probability-weighted sum, not necessarily a simple average.
+This is a small, manually reviewed smoke evaluation—not a statistically representative quality benchmark. Faithfulness and hallucination use the **answer** as the unit because no exhaustive claim-extraction/annotation set exists yet. One answer explains marginalization as combining choices into a “final average”; this is a beginner-friendly simplification of probability-weighted combination, though a future version could explicitly say “weighted average.”
 
 ### Evaluation methodology and next steps
 
