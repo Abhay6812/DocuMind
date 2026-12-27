@@ -183,6 +183,18 @@ Measurements were captured from the deployed Worker using 10 sequential `/api/as
 
 These are observed values from one small run, not production SLOs or capacity guarantees. P90/P99 estimates are especially unstable at this sample size. Network location, provider load, cache state, and later deployments can change the results.
 
+### Latest rerun (2026-12-27)
+
+The live 10-sample benchmark did not complete. The local `.env` points the Worker URL to `127.0.0.1`, where no Worker was running. Retrying against the public Worker URL listed above returned Cloudflare HTTP 403 error 1010 before any question samples completed. Therefore, this rerun produced **no fresh live retrieval, answer-quality, or Worker latency metrics**. The 2026-12-25 live values above remain historical and are not measurements of the current deployed Worker.
+
+Local PDF parsing and chunking did complete across five runs over the three PDFs (122 chunks):
+
+| Stage | P50 | P90 | P99 | Samples / method |
+|---|---:|---:|---:|---|
+| PDF parse + split + chunk IDs | 1,867 ms | 2,620 ms | 2,644 ms | 5 local runs, 122 chunks |
+
+These local timings are environment-sensitive and are not directly comparable to the older run without a controlled setup. The offline checks passed: 13 Worker tests and 5 Python tests. Passing unit tests do not provide live retrieval or generation quality scores.
+
 Gemini TTFT cannot be reported honestly until the system uses a streaming generation endpoint and records the first generated text token. The measured Gemini value above is full-response duration, not TTFT.
 
 Reproduce the measurement against the currently configured endpoint:
