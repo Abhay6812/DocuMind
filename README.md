@@ -213,7 +213,13 @@ The Worker now resolves model citation markers against retrieved chunks and fail
 
 The repository includes a small fixed page-labeled smoke set and unit tests, but it does not yet contain a large independent RAG evaluation dataset or an automated LLM-as-a-judge pipeline.
 
-### Measured evaluation (small internal set)
+### Latest rerun (2026-12-27): no new live quality scores
+
+The live benchmark could not reach the local Worker configured in `.env` (`127.0.0.1`). A retry against the documented public Worker was rejected with Cloudflare HTTP 403 error 1010 before any question completed. No fresh retrieval metrics, citation scores, faithfulness review, or answer-quality results were produced. The unit tests passed, but they test code behavior and are not a substitute for an online RAG evaluation.
+
+The results below are the earlier 2026-12-25 smoke evaluation. They remain historical and do not describe the current deployment or the latest code changes.
+
+### Historical measured evaluation (2026-12-25; small internal set)
 
 The benchmark runs five manually page-labeled questions twice (10 answer/retrieval runs total). Page relevance is judged at the PDF-page level, not by human annotation of every individual chunk.
 
