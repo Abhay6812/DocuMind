@@ -18,6 +18,8 @@
 
 **DocuMind** is a serverless, citation-grounded PDF research assistant. It retrieves relevant passages from indexed research papers, reranks them for diversity, and asks Gemini to produce a concise answer constrained to the retrieved evidence. The system includes an accessible HTML/JavaScript interface, source-page citations, local conversation history, device-safe identifiers, and one-click sample queries.
 
+**Readiness status (2026-12-27): research demo, not a private multi-tenant service.** The ask API has no user authentication or tenant-scoped index. See the [audit](PRODUCTION_READINESS_AUDIT.md), [architecture](ARCHITECTURE.md), and [roadmap](IMPLEMENTATION_ROADMAP.md) before using private documents.
+
 **Live deployment:** https://rag-cloudflare.solankeabhay936.workers.dev
 
 > **Honesty note:** This is a retrieval-grounded system, not an absolute guarantee against every hallucination. The implementation enforces answer grounding through prompt constraints and citation-visible context; all factual claims should still be reviewed against the cited pages.
@@ -195,6 +197,8 @@ The script measures local PDF parsing/chunking, records per-stage Worker timings
 
 ## 5. Evaluation and Quality Metrics
 
+The Worker now resolves model citation markers against retrieved chunks and fails closed when markers are missing or invented. Source cards can expand to show the supporting passage. These controls verify citation metadata, not semantic support. Rank-based RRF exists as a standalone tested primitive; it is not wired into retrieval because no lexical index is configured. See [EVALUATION.md](EVALUATION.md) for current limitations.
+
 The repository includes a small fixed page-labeled smoke set and unit tests, but it does not yet contain a large independent RAG evaluation dataset or an automated LLM-as-a-judge pipeline.
 
 ### Measured evaluation (small internal set)
@@ -230,6 +234,7 @@ This is a small, manually reviewed smoke evaluation—not a statistically repres
 - Retrieval state lives in Vectorize, while source text is returned with each match.
 - PDF parsing and chunk preparation run in the local ingestion script, not in the request path.
 - Ingestion is batched into 16 chunks to keep each Worker invocation small.
+- The ingestion client retries transient HTTP and connection failures with bounded exponential backoff; deterministic chunk IDs make rerunning a full ingestion safe.
 - The ingest endpoint rejects payloads outside 1–32 chunks and limits individual chunk text to 5,000 characters.
 - The ask endpoint accepts at most 10 retrieved chunks and 2,000 query characters.
 - MMR is bounded to 50 candidate embeddings.
@@ -324,6 +329,8 @@ npx wrangler dev --persist-to "$env:LOCALAPPDATA\rag-wrangler-state"
 
 ## 8. API Reference
 
+See the complete request/response and error contract in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
+
 ### `GET /api/health`
 
 ```bash
@@ -383,21 +390,27 @@ curl -X POST https://rag-cloudflare.solankeabhay936.workers.dev/api/ingest \
 ```bash
 npm test
 npm run typecheck
-npm run cf:deploy
 ```
+
+Deployment is an explicit operator action; it was not run as part of the repository changes. On Windows environments where Vitest's default process pool cannot spawn, use `npx vitest run --pool=threads --maxWorkers=1 --no-file-parallelism`.
 
 Current test coverage includes:
 
 - MMR redundancy and diversity behavior
+- RRF rank fusion and citation marker validation
 - Retrieval candidate limits
+- Oversized request rejection
 - Gemini provider error propagation
 - IP-based rate-limit enforcement
 - Missing Gemini configuration handling
 - Rate-limiter failure handling
+- Python ranking metric calculations and ingestion retry behavior
 
 ---
 
 ## 10. Privacy and Data Handling
+
+See [SECURITY.md](SECURITY.md) for the current threat boundary and requirements before private multi-user use. `GET /api/health` reports configured bindings; it does not test dependency reachability.
 
 - PDF source text is sent to the configured Gemini provider as prompt context.
 - The API displays an anonymized IP/network prefix and does not expose the full IP in normal UI history.

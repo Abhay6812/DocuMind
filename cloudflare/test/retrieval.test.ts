@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rerankWithMMR, retrieveChunks } from "../src/retrieval";
+import { reciprocalRankFusion, rerankWithMMR, retrieveChunks } from "../src/retrieval";
 import type { Env, RetrievedChunk } from "../src/types";
 
 const candidate = (
@@ -13,6 +13,21 @@ const candidate = (
   text: id,
   source: "rag_fundamentals.pdf",
   page: 1,
+  chunkIndex: 0,
+});
+
+describe("reciprocalRankFusion", () => {
+  it("uses rank contributions across lists and de-duplicates candidates", () => {
+    const dense = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    const lexical = [{ id: "c" }, { id: "b" }, { id: "d" }];
+    expect(reciprocalRankFusion([{ items: dense }, { items: lexical }], 4).map((x) => x.id))
+      .toEqual(["c", "b", "a", "d"]);
+  });
+
+  it("does not compare raw scores from different retrieval systems", () => {
+    const fused = reciprocalRankFusion([{ items: [{ id: "dense", score: 0.99 }] }, { items: [{ id: "lexical", score: 500 }] }], 2);
+    expect(fused.map((x) => x.id)).toEqual(["dense", "lexical"]);
+  });
 });
 
 describe("rerankWithMMR", () => {

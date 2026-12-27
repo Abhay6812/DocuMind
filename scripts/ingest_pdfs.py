@@ -1,6 +1,8 @@
 import hashlib
 import json
 import os
+import random
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -51,7 +53,12 @@ def build_chunks(data_directory: Path) -> list[dict[str, object]]:
     return chunks
 
 
-def send_batch(worker_url: str, ingest_token: str, chunks: list[dict[str, object]]) -> int:
+def send_batch(
+    worker_url: str,
+    ingest_token: str,
+    chunks: list[dict[str, object]],
+    max_attempts: int = 4,
+) -> int:
     request = Request(
         f"{worker_url.rstrip('/')}/api/ingest",
         data=json.dumps({"chunks": chunks}).encode("utf-8"),
@@ -61,13 +68,33 @@ def send_batch(worker_url: str, ingest_token: str, chunks: list[dict[str, object
         },
         method="POST",
     )
-    try:
-        with urlopen(request, timeout=90) as response:
-            result = json.loads(response.read().decode("utf-8"))
-    except HTTPError as error:
-        raise RuntimeError(f"Worker rejected an ingestion batch (HTTP {error.code}).") from error
-    except URLError as error:
-        raise RuntimeError("Could not reach the Cloudflare Worker ingestion endpoint.") from error
+    for attempt in range(max_attempts):
+        try:
+            with urlopen(request, timeout=90) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            break
+        except HTTPError as error:
+            retryable = error.code in {408, 429, 500, 502, 503, 504}
+            retry_after = error.headers.get("Retry-After")
+            error.close()
+            if not retryable or attempt + 1 == max_attempts:
+                raise RuntimeError(
+                    f"Worker rejected an ingestion batch (HTTP {error.code}); "
+                    f"batch remains safe to retry because chunk IDs are deterministic."
+                ) from error
+            delay = min(30.0, float(retry_after)) if retry_after and retry_after.isdigit() else min(
+                30.0, 2**attempt + random.uniform(0, 0.5)
+            )
+            print(f"Transient HTTP {error.code}; retrying batch in {delay:.1f}s.", flush=True)
+            time.sleep(delay)
+        except URLError as error:
+            if attempt + 1 == max_attempts:
+                raise RuntimeError("Could not reach the Cloudflare Worker ingestion endpoint after retries.") from error
+            delay = min(30.0, 2**attempt + random.uniform(0, 0.5))
+            print(f"Temporary ingestion connection failure; retrying batch in {delay:.1f}s.", flush=True)
+            time.sleep(delay)
+    else:
+        raise RuntimeError("Ingestion retry attempts were exhausted.")
 
     accepted = result.get("accepted")
     if accepted != len(chunks):
@@ -86,9 +113,19 @@ def main() -> None:
 
     chunks = build_chunks(DATA_DIRECTORY)
     print(f"Prepared {len(chunks)} chunks from PDFs in {DATA_DIRECTORY}.")
+    failed_batch: int | None = None
     for offset in range(0, len(chunks), BATCH_SIZE):
         batch = chunks[offset : offset + BATCH_SIZE]
-        accepted = send_batch(worker_url, ingest_token, batch)
+        try:
+            accepted = send_batch(worker_url, ingest_token, batch)
+        except RuntimeError:
+            failed_batch = offset // BATCH_SIZE
+            print(
+                f"Stopped at batch {failed_batch + 1}. Earlier batches are already indexed; "
+                "rerunning is safe because chunk IDs are deterministic and upserts are idempotent.",
+                flush=True,
+            )
+            raise
         print(f"Uploaded {accepted} chunks ({min(offset + accepted, len(chunks))}/{len(chunks)}).")
     print("Ingestion submitted. Vectorize may take a few seconds before vectors are searchable.")
 

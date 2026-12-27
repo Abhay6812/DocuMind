@@ -16,39 +16,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.ingest_pdfs import build_chunks
+from scripts.evaluation_metrics import retrieval_metrics
 
-EVAL_CASES = [
-    {
-        "id": "rag-models",
-        "source": "rag_fundamentals.pdf",
-        "question": "Explain the difference between RAG-Sequence and RAG-Token.",
-        "evidence_pages": [2, 3],
-    },
-    {
-        "id": "rag-hot-swap",
-        "source": "rag_fundamentals.pdf",
-        "question": "How does replacing the retrieval index update the knowledge used by RAG?",
-        "evidence_pages": [7, 8],
-    },
-    {
-        "id": "ml-learning-types",
-        "source": "machine_learning_basics.pdf",
-        "question": "What are supervised, unsupervised, and reinforcement learning?",
-        "evidence_pages": [2, 3],
-    },
-    {
-        "id": "ml-tree-algorithms",
-        "source": "machine_learning_basics.pdf",
-        "question": "How do decision trees and random forests work?",
-        "evidence_pages": [3],
-    },
-    {
-        "id": "ml-backpropagation",
-        "source": "machine_learning_basics.pdf",
-        "question": "Describe the information flow in the backpropagation neural network.",
-        "evidence_pages": [4, 5],
-    },
-]
+with (PROJECT_ROOT / "evaluation" / "datasets" / "page_smoke_v1.json").open(encoding="utf-8") as dataset_file:
+    EVAL_CASES = json.load(dataset_file)["cases"]
 
 
 def percentile(values: list[float], quantile: float) -> float:
@@ -128,13 +99,21 @@ def request_answer(
 
 
 def score_case(case: dict[str, object], result: dict) -> dict[str, object]:
-    expected_pages = set(case["evidence_pages"])
+    expected_pages = set(case["relevant_pages"])
     sources = result.get("sources", [])
     retrieved_pages = {
         int(item["page"])
         for item in sources
         if item.get("source") == case["source"] and isinstance(item.get("page"), int)
     }
+    ranked_pages = []
+    for item in sources:
+        if isinstance(item.get("source"), str) and isinstance(item.get("page"), int):
+            page_key = f"{item['source']}#{item['page']}"
+            if page_key not in ranked_pages:
+                ranked_pages.append(page_key)
+    gold_pages = {f"{case['source']}#{page}" for page in expected_pages}
+    page_metrics = retrieval_metrics(ranked_pages, gold_pages, 4)
     relevant_chunks = sum(
         1
         for item in sources
@@ -175,6 +154,7 @@ def score_case(case: dict[str, object], result: dict) -> dict[str, object]:
         "retrieved_chunk_count": len(sources),
         "page_precision_proxy": round(precision, 3),
         "page_recall": round(recall, 3),
+        "retrieval_page_metrics": page_metrics,
         "citation_validity": round(citation_validity, 3) if citations else None,
         "citation_count": len(citations),
         "answer": result.get("answer", ""),
@@ -260,6 +240,13 @@ def main() -> None:
             "page_recall": round(
                 statistics.mean(item["page_recall"] for item in evaluations), 3
             ),
+            "mean_retrieval_page_metrics": {
+                metric: round(
+                    statistics.mean(item["retrieval_page_metrics"][metric] for item in evaluations),
+                    3,
+                )
+                for metric in ("precision_at_k", "recall_at_k", "mrr", "ndcg_at_k", "hit_rate_at_k")
+            },
             "citation_validity": (
                 round(
                     statistics.mean(

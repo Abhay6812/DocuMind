@@ -20,6 +20,7 @@ export interface RetrievedChunk {
   text: string;
   source: string;
   page: number;
+  chunkIndex: number;
   score: number;
   values: number[];
 }

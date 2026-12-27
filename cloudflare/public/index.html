@@ -798,6 +798,24 @@
         white-space: nowrap;
       }
 
+      .source-preview {
+        grid-column: 1 / -1;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .source-preview summary {
+        color: var(--sage-900);
+        cursor: pointer;
+        font-weight: 750;
+      }
+
+      .source-preview p {
+        margin: 8px 0 0;
+        white-space: pre-wrap;
+      }
+
       .source-meta {
         color: var(--muted);
         font-size: 11px;
@@ -1103,6 +1121,32 @@
         }
       }
 
+      function createSourceCard(source) {
+        const sourceItem = document.createElement("li");
+        sourceItem.className = "source-card";
+        sourceItem.innerHTML = `
+          <span class="source-icon">PDF</span>
+          <span>
+            <span class="source-name"></span>
+            <span class="source-meta"></span>
+          </span>
+        `;
+        sourceItem.querySelector(".source-name").textContent = source.source;
+        sourceItem.querySelector(".source-meta").textContent =
+          `Page ${source.page} · relevance ${Number(source.score || 0).toFixed(3)}`;
+        if (typeof source.supportingText === "string" && source.supportingText) {
+          const preview = document.createElement("details");
+          preview.className = "source-preview";
+          const summary = document.createElement("summary");
+          summary.textContent = "Preview supporting passage";
+          const passage = document.createElement("p");
+          passage.textContent = source.supportingText;
+          preview.append(summary, passage);
+          sourceItem.append(preview);
+        }
+        return sourceItem;
+      }
+
       function restoreHistoryItem(item) {
         activeHistoryId = item.id;
         questionInput.value = item.question;
@@ -1113,21 +1157,7 @@
         sources.replaceChildren();
         sourceCount.textContent = String(item.sources?.length || 0);
 
-        for (const source of item.sources || []) {
-          const sourceItem = document.createElement("li");
-          sourceItem.className = "source-card";
-          sourceItem.innerHTML = `
-            <span class="source-icon">PDF</span>
-            <span>
-              <span class="source-name"></span>
-              <span class="source-meta"></span>
-            </span>
-          `;
-          sourceItem.querySelector(".source-name").textContent = source.source;
-          sourceItem.querySelector(".source-meta").textContent =
-            `Page ${source.page} · relevance ${source.score.toFixed(3)}`;
-          sources.append(sourceItem);
-        }
+        for (const source of item.sources || []) sources.append(createSourceCard(source));
 
         profileDevice.textContent = `Device: ${item.deviceId || "masked"}`;
         status.textContent = `Opened from ${formatHistoryTime(item.timestamp)}`;
@@ -1378,21 +1408,7 @@
             deviceId,
           });
 
-          for (const source of result.sources) {
-            const item = document.createElement("li");
-            item.className = "source-card";
-            item.innerHTML = `
-              <span class="source-icon">PDF</span>
-              <span>
-                <span class="source-name"></span>
-                <span class="source-meta"></span>
-              </span>
-            `;
-            item.querySelector(".source-name").textContent = source.source;
-            item.querySelector(".source-meta").textContent =
-              `Page ${source.page} · relevance ${source.score.toFixed(3)}`;
-            sources.append(item);
-          }
+          for (const source of result.sources) sources.append(createSourceCard(source));
 
           sourceCount.textContent = String(result.sources.length);
           status.textContent = "";

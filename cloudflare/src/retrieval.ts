@@ -3,6 +3,36 @@ import type { Env, RetrievalMode, RetrievedChunk } from "./types";
 
 interface Candidate extends RetrievedChunk {}
 
+export interface RankedList<T extends { id: string }> {
+  items: T[];
+}
+
+/** Reciprocal Rank Fusion combines ordered lists without comparing raw scores. */
+export function reciprocalRankFusion<T extends { id: string }>(
+  rankedLists: RankedList<T>[],
+  limit: number,
+  constant = 60,
+): T[] {
+  if (limit <= 0 || constant <= 0) return [];
+  const scores = new Map<string, { item: T; score: number; firstSeen: number }>();
+  let order = 0;
+  for (const list of rankedLists) {
+    const seenInList = new Set<string>();
+    list.items.forEach((item, rank) => {
+      if (seenInList.has(item.id)) return;
+      seenInList.add(item.id);
+      const existing = scores.get(item.id);
+      const contribution = 1 / (constant + rank + 1);
+      if (existing) existing.score += contribution;
+      else scores.set(item.id, { item, score: contribution, firstSeen: order++ });
+    });
+  }
+  return [...scores.values()]
+    .sort((a, b) => b.score - a.score || a.firstSeen - b.firstSeen)
+    .slice(0, limit)
+    .map(({ item }) => item);
+}
+
 export interface RetrievalTimings {
   embeddingMs: number;
   vectorSearchMs: number;
@@ -92,8 +122,9 @@ export async function retrieveChunks(
       text: typeof metadata.text === "string" ? metadata.text : "",
       source: typeof metadata.source === "string" ? metadata.source : "unknown",
       page: typeof metadata.page === "number" ? metadata.page : 0,
+      chunkIndex: typeof metadata.chunk_index === "number" ? metadata.chunk_index : 0,
     };
-  });
+  }).filter((candidate) => candidate.text.length > 0 && candidate.source !== "unknown" && candidate.page >= 1);
 
   if (options.mode === "mmr") {
     const rerankStartedAt = performance.now();

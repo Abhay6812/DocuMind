@@ -24,6 +24,7 @@ describe("generateAnswer", () => {
     expect(body.systemInstruction.parts[0].text).toContain("children and adult beginners");
     expect(body.systemInstruction.parts[0].text).toContain("short bullet points");
     expect(body.systemInstruction.parts[0].text).toContain("unsupported claims about speed");
+    expect(body.systemInstruction.parts[0].text).toContain("only the source markers like [S1]");
   });
 
   it("includes the provider error detail when Gemini rejects a request", async () => {

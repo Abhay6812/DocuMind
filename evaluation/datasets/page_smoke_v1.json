@@ -1,0 +1,14 @@
+{
+  "dataset_id": "documind-page-smoke-v1",
+  "created": "2026-12-27",
+  "annotation_unit": "PDF page",
+  "case_count": 5,
+  "limitation": "Small manually page-labeled smoke set; not a representative benchmark and not claim-level annotation.",
+  "cases": [
+    {"id":"rag-models","source":"rag_fundamentals.pdf","question":"Explain the difference between RAG-Sequence and RAG-Token.","expected_answer":"RAG-Sequence uses one retrieved document for the output sequence, while RAG-Token can use different retrieved documents for different generated tokens.","relevant_pages":[2,3]},
+    {"id":"rag-hot-swap","source":"rag_fundamentals.pdf","question":"How does replacing the retrieval index update the knowledge used by RAG?","expected_answer":"Replacing the non-parametric retrieval index changes the external knowledge available to the system without retraining the generator.","relevant_pages":[7,8]},
+    {"id":"ml-learning-types","source":"machine_learning_basics.pdf","question":"What are supervised, unsupervised, and reinforcement learning?","expected_answer":"Supervised learning uses labeled examples, unsupervised learning finds structure in unlabeled data, and reinforcement learning learns from actions and reward feedback.","relevant_pages":[2,3]},
+    {"id":"ml-tree-algorithms","source":"machine_learning_basics.pdf","question":"How do decision trees and random forests work?","expected_answer":"A decision tree splits data through feature-based decisions; a random forest combines predictions from multiple trees.","relevant_pages":[3]},
+    {"id":"ml-backpropagation","source":"machine_learning_basics.pdf","question":"Describe the information flow in the backpropagation neural network.","expected_answer":"A forward pass computes predictions, and a backward pass propagates error information to update model parameters.","relevant_pages":[4,5]}
+  ]
+}

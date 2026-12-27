@@ -32,7 +32,8 @@ describe("/api/ask safeguards", () => {
     const response = await worker.fetch(request, env);
 
     expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({ error: "Gemini is not configured." });
+    await expect(response.json()).resolves.toMatchObject({ error: "Gemini is not configured." });
+    expect(response.headers.get("X-Request-ID")).toBeTruthy();
   });
 
   it("returns a JSON 503 when the rate limiter fails", async () => {
@@ -53,11 +54,20 @@ describe("/api/ask safeguards", () => {
       const response = await worker.fetch(request, env);
 
       expect(response.status).toBe(503);
-      await expect(response.json()).resolves.toEqual({
-        error: "Rate limiting is unavailable. Check Worker logs.",
-      });
+      await expect(response.json()).resolves.toMatchObject({ error: "Rate limiting is unavailable." });
     } finally {
       logError.mockRestore();
     }
+  });
+
+  it("rejects oversized JSON before processing the question", async () => {
+    const env = { RAG_RATE_LIMITER: { limit: async () => ({ success: true }) }, GEMINI_API_KEY: "key" } as unknown as Env;
+    const request = new Request("https://example.com/api/ask", {
+      method: "POST",
+      headers: { "Content-Length": "20000" },
+      body: JSON.stringify({ question: "small" }),
+    });
+    const response = await worker.fetch(request, env);
+    expect(response.status).toBe(413);
   });
 });
